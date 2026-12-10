@@ -151,3 +151,214 @@ python verify.py --mssv 2A202603857 --rerun
 ```
 
 Kết quả verifier: **60/60 mục PASS**. Bonus nhánh AV (`ci_fuse`, `oosm_reprocess`, `cusum`) đã cài đặt và qua toàn bộ unit test trong `src/av/tests/test_todos.py`; nhánh phụ Robot (`src/robot/robot_lab/solution.py`, TODO 1–7 và bonus) đã hoàn thiện và qua toàn bộ `56 passed` trong `src/robot/tests/test_todos.py`.
+
+# Nhánh phụ: Robot
+
+> Bản nháp đã điền số từ `src/robot/results.json` và `src/robot/results/*.csv`. Mục **[VIẾT]** là phần phân tích bạn tự viết bằng lời của mình. Xoá dòng này khi nộp.
+
+## Thông tin chung
+
+- Họ tên: Nguyễn Lê Trọng Mạnh · MSSV: 2A202603857 · Python 3.15.2, NumPy 2.5.5
+- Commit chẩn đoán trước reveal: `2952a3f` ("docs: record diagnosis before reveal")
+- Thời điểm các bước (`src/robot/results/runs.csv`): `predict A` 13:57, `A` 14:01, `predict B` 14:02, `B` 14:07, `predict C` 14:12, `C` 14:12, `all` 14:24, `reveal` 14:44 (ngày 10/12/2026, UTC+7)
+- Verifier: `python verify.py --mssv 2A202603857 --rerun` trong `src/robot` → **56/56 mục PASS**
+- Tệp kết quả: `src/robot/results.json`, `src/robot/results/A.csv`, `B.csv`, `C.csv`, `runs.csv`
+
+## A · Offset thời gian
+
+**Dự đoán A** (ghi lúc 13:57, trước khi chạy A):
+
+> Trong world 2D phong 10x10 m (4 seed tuning 60 s, robot vi sai v khoang 0,5 m/s, 6 beacon, odom 50 Hz, gyro 100 Hz, LiDAR 10 Hz, quet offset 0; 0,05; 0,10; 0,15; 0,20 s va so 3 che do pose nearest/interpolated/compensated x use_gyro False/True), khi khong bu offset (nearest va interpolated) sai lech thoi gian dt gay lech vi tri tinh tien v*dt (0,05 m o dt = 0,10 s; 0,10 m o 0,20 s) va lech do quay w*dt*r lon hon nhieu o doan re (vi du w = 0,4 rad/s, r = 3 m cho 0,12 m o dt = 0,10 s va 0,24 m o 0,20 s), khien ATE (m) va nis_mean tang manh, con nis_in_band va nees_in_band giam dan khi offset tang tu 0 den 0,20 s. Che do nearest luong tu hoa thoi diem scan ve mau odom 50 Hz gan nhat (sai so toi da 0,01 s) nen chi kem nhe hoac gan bang interpolated, trong khi compensated uoc luong offset tau tren 18 s dau bang quet NIS va tru tau khoi timestamp LiDAR se triet tieu lech pha he thong, giu ATE (m) thap nhat, nis_mean gan 2 (2 dof) va nis_in_band, nees_in_band on dinh cao tren toan dai offset 0-0,20 s. Voi use_gyro=True, gyro 100 Hz giam nhieu goc quay so voi banh xe o cac doan re nen du doan cau hinh chon theo ATE (m) trung binh nho nhat tren tuning la mode=compensated (ket hop use_gyro=True, du seed gyro_drift sau 25 s co the thu hep khoang cach giua use_gyro True va False).
+
+**Tuning, `use_gyro = False`** (trung bình 4 seed; ATE đơn vị m; `dropped` là số số đo bị bỏ):
+
+| Pose | Offset (s) | ATE (m) | nis_mean | nis_in_band | nees_in_band | dropped |
+|---|---|---|---|---|---|---|
+| nearest | 0 | 0.028 | 2.109 | 0.945 | 0.789 | 0 |
+| nearest | 0.05 | 0.039 | 2.202 | 0.941 | 0.651 | 0 |
+| nearest | 0.1 | 0.060 | 2.344 | 0.935 | 0.202 | 0 |
+| nearest | 0.15 | 0.082 | 2.511 | 0.930 | 0.046 | 0 |
+| nearest | 0.2 | 0.107 | 2.735 | 0.917 | 0.015 | 0 |
+| interpolated | 0 | 0.028 | 2.113 | 0.944 | 0.788 | 0.5 |
+| interpolated | 0.05 | 0.040 | 2.194 | 0.940 | 0.635 | 1.25 |
+| interpolated | 0.1 | 0.061 | 2.339 | 0.937 | 0.202 | 1.5 |
+| interpolated | 0.15 | 0.084 | 2.519 | 0.928 | 0.042 | 2.25 |
+| interpolated | 0.2 | 0.107 | 2.731 | 0.917 | 0.015 | 3.25 |
+| compensated | 0 | 0.028 | 2.113 | 0.944 | 0.788 | 0.5 |
+| compensated | 0.05 | 0.029 | 2.116 | 0.945 | 0.792 | 1.25 |
+| compensated | 0.1 | 0.029 | 2.116 | 0.945 | 0.792 | 1.25 |
+| compensated | 0.15 | 0.029 | 2.116 | 0.945 | 0.792 | 1.25 |
+| compensated | 0.2 | 0.029 | 2.116 | 0.945 | 0.792 | 1 |
+
+**Tuning, `use_gyro = True`** (chỉ offset 0 và 0,20 s):
+
+| Pose | Offset (s) | ATE (m) | nis_mean | nis_in_band | nees_in_band | dropped |
+|---|---|---|---|---|---|---|
+| nearest | 0 | 0.035 | 4.003 | 0.866 | 0.629 | 0 |
+| nearest | 0.2 | 0.115 | 13.873 | 0.770 | 0.007 | 0 |
+| interpolated | 0 | 0.036 | 4.084 | 0.865 | 0.629 | 0.5 |
+| interpolated | 0.2 | 0.115 | 13.934 | 0.771 | 0.007 | 3.25 |
+| compensated | 0 | 0.036 | 4.084 | 0.865 | 0.629 | 0.5 |
+| compensated | 0.2 | 0.037 | 4.142 | 0.865 | 0.630 | 1 |
+
+**Offset ước lượng** (TODO 4, `compensated`, `use_gyro = False`, tuning):
+
+| Offset thật (s) | Offset ước lượng trung bình (s) |
+|---|---|
+| 0 | 0.000 |
+| 0.05 | 0.045 |
+| 0.1 | 0.095 |
+| 0.15 | 0.145 |
+| 0.2 | 0.195 |
+
+Cấu hình chọn trên tuning: `compensated`, `use_gyro = False`.
+
+**Eval** (cấu hình đã chọn, trung bình 4 seed):
+
+| Pose | Offset (s) | ATE (m) | nis_mean | nis_in_band | nees_in_band | dropped |
+|---|---|---|---|---|---|---|
+| compensated | 0 | 0.026 | 2.073 | 0.947 | 0.820 | 0.5 |
+| compensated | 0.05 | 0.026 | 2.071 | 0.947 | 0.817 | 1.25 |
+| compensated | 0.1 | 0.026 | 2.071 | 0.947 | 0.817 | 1.25 |
+| compensated | 0.15 | 0.026 | 2.071 | 0.947 | 0.817 | 1.25 |
+| compensated | 0.2 | 0.026 | 2.072 | 0.948 | 0.817 | 1.25 |
+
+**Phép tính minh hoạ** (giả định của README, không phải số đo từ dữ liệu): v = 0,5 m/s, ω = 0,4 rad/s, r = 3 m. Với Δt = 0,10 s: `v·Δt = 0,05 m`; `ω·Δt·r = 0,12 m`. Số đo beacon có σ_range = 0,05 m và σ_bearing = 0,02 rad, nên `ω·Δt = 0,04 rad` = 2σ_bearing.
+
+**Đối chiếu dự đoán:** **[VIẾT]**
+- `nearest` và `interpolated` gần như trùng nhau (ATE 0,060 và 0,061 m ở offset 0,10 s) vì odometry ghi mỗi 0,02 s; offset là hằng số nên nội suy không loại bỏ được.
+- `compensated` phẳng theo offset (ATE khoảng 0,029 m ở mọi offset), trong khi `nearest` tăng từ 0,028 lên 0,107 m ở offset 0,20 s.
+- `nees_in_band` của `nearest` sụp từ 0,79 xuống 0,015 ở offset 0,20 s.
+- Bật `use_gyro` làm NIS tệ hơn (nearest ở offset 0,20 s: 13,9 so với 2,7); giải thích.
+- Giải thích độ nhạy khi quay bằng σ_bearing nhỏ hơn σ_range.
+
+## B · Quỹ đạo và quyết định
+
+**Dự đoán B** (ghi lúc 14:02):
+
+> Trong world 2D phong 10x10 m (4 seed tuning 60 s, 4 kieu nguoi cv/ctrv/walk_stop/random_walk, quet sigma_a trong {0,5; 1,0; 2,0; 4,0} m/s^2 va cham ADE/FDE (m), miss FDE > 0,5 m o horizon 1, 2, 3 s), khi tang horizon tu 1 len 3 s thi ADE, FDE va miss tang o ca ba mo hinh: cv tot nhat tren nguoi cv va can bang nhat tong the; ctrv tot hon cv tren nguoi quay deu ctrv o 2-3 s nho mo hinh hoa toc do quay w, nhung de vot lo tren cv/walk_stop/random_walk do nhieu w tu estimate_turn_rate; static co ADE/FDE cao nhat tren nguoi dang di va chi co loi khi nguoi walk_stop dang dung yen. Ve sigma_a, muc qua nho (0,5 m/s^2) lam tracker cham bam khi nguoi doi huong/dung-di, con muc qua lon (4,0 m/s^2) lam nhieu van toc tang FDE o 2-3 s, nen sigma_a toi uu theo FDE trung binh cua cv tren tuning du doan o 1,0-2,0 m/s^2. Ve luat dung o ca hai muc C = 0,1 m (Sp xap xi 1,59 m) va C = 1,2 m (Sp xap xi 2,69 m), worst_case gia dinh nguoi luon tien vao robot o 1,6 m/s nen it hoac khong co missed_stops nhung nhieu extra_stops (nhat la o C = 1,2 m); predictive giam manh extra_stops nho dung van toc tiep can CV + 3*sigma nhung co nguy co tang missed_stops voi nguoi vi pham CV. Do phu mot phia 3*sigma du doan gan 99,87% o coverage.cv_right va giam ro duoi 99,87% o coverage.cv_wrong.
+
+Cấu hình chọn trên tuning: `sigma_a = 2` m/s².
+
+**Tuning** (`sigma_a = 2`; trung bình có trọng số theo số mẫu `n`; ADE, FDE đơn vị m; miss = tỉ lệ FDE > 0,5 m):
+
+| Mô hình | Horizon (s) | n | ADE | FDE | miss |
+|---|---|---|---|---|---|
+| cv | 1 | 1425 | 0.341 | 0.627 | 0.561 |
+| cv | 2 | 1425 | 0.743 | 1.620 | 0.864 |
+| cv | 3 | 1425 | 1.262 | 2.888 | 0.941 |
+| ctrv | 1 | 1425 | 0.317 | 0.560 | 0.425 |
+| ctrv | 2 | 1425 | 0.633 | 1.286 | 0.746 |
+| ctrv | 3 | 1425 | 0.991 | 2.038 | 0.871 |
+| static | 1 | 1425 | 0.663 | 1.146 | 0.937 |
+| static | 2 | 1425 | 1.175 | 2.104 | 0.959 |
+| static | 3 | 1425 | 1.632 | 2.880 | 0.982 |
+
+**Eval theo kiểu người** (ô là `FDE (m) / miss` tại horizon 1 s, 2 s, 3 s):
+
+| Kiểu người | Mô hình | n (h=1 s) | 1 s | 2 s | 3 s |
+|---|---|---|---|---|---|
+| ctrv | cv | 444 | 0.656 / 0.77 | 1.958 / 1.00 | 3.771 / 1.00 |
+| ctrv | ctrv | 444 | 0.351 / 0.18 | 0.622 / 0.55 | 0.844 / 0.72 |
+| ctrv | static | 444 | 1.198 / 1.00 | 2.210 / 1.00 | 2.951 / 1.00 |
+| cv | cv | 296 | 0.490 / 0.32 | 1.138 / 0.64 | 2.052 / 0.85 |
+| cv | ctrv | 296 | 0.549 / 0.40 | 1.366 / 0.81 | 2.391 / 0.96 |
+| cv | static | 296 | 1.326 / 1.00 | 2.524 / 1.00 | 3.639 / 1.00 |
+| random_walk | cv | 395 | 0.838 / 0.74 | 2.037 / 0.92 | 3.352 / 0.98 |
+| random_walk | ctrv | 395 | 0.855 / 0.72 | 2.042 / 0.91 | 3.304 / 0.97 |
+| random_walk | static | 395 | 1.213 / 1.00 | 2.142 / 1.00 | 2.809 / 1.00 |
+| walk_stop | cv | 318 | 0.516 / 0.42 | 1.237 / 0.81 | 2.149 / 0.94 |
+| walk_stop | ctrv | 318 | 0.642 / 0.57 | 1.616 / 0.89 | 2.665 / 0.98 |
+| walk_stop | static | 318 | 0.803 / 0.65 | 1.514 / 0.77 | 2.184 / 0.89 |
+
+**Luật dừng, tuning** (tổng 4 seed, `sigma_a = 2`):
+
+| C (m) | Luật | Dừng sót | Dừng thừa | Nguy hiểm | Thiếu track | Mẫu số n |
+|---|---|---|---|---|---|---|
+| 0.1 | predictive | 6 | 430 | 30 | 367 | 1792 |
+| 0.1 | worst_case | 3 | 459 | 30 | 367 | 1792 |
+| 1.2 | predictive | 1 | 567 | 30 | 367 | 1792 |
+| 1.2 | worst_case | 1 | 609 | 30 | 367 | 1792 |
+
+**Luật dừng, eval** (tổng 4 seed):
+
+| C (m) | Luật | Dừng sót | Dừng thừa | Nguy hiểm | Thiếu track | Mẫu số n |
+|---|---|---|---|---|---|---|
+| 0.1 | predictive | 12 | 409 | 23 | 339 | 1792 |
+| 0.1 | worst_case | 11 | 447 | 23 | 339 | 1792 |
+| 1.2 | predictive | 5 | 551 | 23 | 339 | 1792 |
+| 1.2 | worst_case | 4 | 616 | 23 | 339 | 1792 |
+
+**Độ phủ một phía 3σ** (eval, so với 99,87 %; `cv_right` là người đi đều, `cv_wrong` là ba kiểu còn lại):
+
+| Nhóm | Số mẫu | Độ phủ | Lý thuyết |
+|---|---|---|---|
+| cv_right | 296 | 0.983 | 0.9987 |
+| cv_wrong | 1157 | 0.977 | 0.9987 |
+
+**Phân tích:** **[VIẾT]**
+- So CV với CTRV và đứng yên, đối chiếu bài đọc `docs/READING.md` về người đi bộ.
+- Độ phủ thực tế thấp hơn 99,87 %, nhất là nhóm `cv_wrong`; giải thích cơ chế.
+- Rủi ro của từng luật: đổi dừng thừa lấy ít lần can thiệp hơn; so C = 0,1 m với C = 1,2 m.
+- Ghi rõ split, metric, đơn vị và mẫu thiếu track.
+
+## C · Chẩn đoán
+
+**Dự đoán C** (ghi lúc 14:12, trước khi chạy C):
+
+> Trong world 2D phong 10x10 m (4 seed tuning 60 s gom 1 luot sach va 3 loi tai onset 25 s: wheel_slip 1,08-1,15, gyro_drift tang tuyen tinh len 0,03 rad/s trong 20 s, lidar_jump +150 ms; so sanh method window (NIS cua so 20 mau) va cusum o nguong h trong {4,0; 5,0} theo loss = delay + 30*(sai) + 10*bao_gia), CUSUM tich luy truc tiep tung kenh residual chuan hoa (wheel_residual, gyro_residual, time_residual) nen du doan bao som hon va phan loai chinh xac hon NIS cua so: voi lidar_jump, time_residual co xung lon ngay tai onset nen CUSUM bao gan nhu tuc thi (delay < 1 s); voi wheel_slip, wheel_residual lech ben vung nen CUSUM tich luy va bat som hon NIS cua so (noi cap nhat beacon phan nao hap thu truot banh khien NIS tang yeu va de bi delay_censored); voi gyro_drift dang doc cham, CUSUM tich luy sai lech nho lien tuc nen dinh vi dung gyro_drift du delay dai hon hai loi buoc nhay. NIS cua so phu thuoc muc tang trung binh NIS 2 dof qua h nen cham hon, de bo sot (delay_censored) o wheel_slip hoac lech dinh vi kenh. Nguong h = 4,0 giup giam nhe delay so voi h = 5,0 nhung de tang false_alarms_per_min; tong the du doan cau hinh chon tren tuning theo loss nho nhat la method=cusum (h = 4,0 hoac 5,0).
+
+Chẩn đoán được ghi trong commit `2952a3f` (lúc chạy `all` 14:24), rồi mới `reveal` lúc 14:44. Cấu hình chọn trên tuning: `cusum`, `h = 5`.
+
+**Tuning: NIS cửa sổ so với CUSUM** (cùng seed và `h`; `delay` đơn vị s; `false_alarms` là lần/phút; `loss = delay + 30·sai + 10·báo giả`):
+
+| Phương pháp | h | Số lượt | Phát hiện | Bị censor | delay TB (s) | Báo giả/phút TB | Đúng | loss TB |
+|---|---|---|---|---|---|---|---|---|
+| cusum | 4 | 4 | 3 | 0 | 3.54 | 0.600 | 3 | 13.54 |
+| cusum | 5 | 4 | 3 | 0 | 5.29 | 0.000 | 4 | 5.29 |
+| window | 4 | 4 | 2 | 1 | 12.11 | 0.000 | 3 | 19.61 |
+| window | 5 | 4 | 2 | 1 | 12.36 | 0.000 | 3 | 19.86 |
+
+**Tuning, cấu hình đã chốt:**
+
+| Seed | Lỗi chẩn đoán | Onset ước lượng (s) | delay (s) | Phát hiện | Báo giả/phút | Đúng? |
+|---|---|---|---|---|---|---|
+| …474 | none | — | 0.00 | không | 0.000 | đúng |
+| …774 | wheel_slip | 32.50 | 7.50 | có | 0.000 | đúng |
+| …930 | gyro_drift | 38.50 | 13.50 | có | 0.000 | đúng |
+| …627 | lidar_jump | 25.16 | 0.16 | có | 0.000 | đúng |
+
+**Eval** (cấu hình đã chốt, đối chiếu sau reveal):
+
+| Seed | Phương pháp | Lỗi chẩn đoán | Onset ước lượng (s) | delay (s) | Phát hiện | Bị censor | Báo giả/phút | Đúng? | loss |
+|---|---|---|---|---|---|---|---|---|---|
+| …488 | cusum (h=5) | lidar_jump | 29.35 | 0.22 | có | không | 0.000 | đúng | 0.22 |
+| …133 | cusum (h=5) | gyro_drift | 40.01 | 7.53 | có | không | 0.000 | đúng | 7.53 |
+| …197 | cusum (h=5) | gyro_drift | 48.71 | 19.41 | có | không | 0.000 | đúng | 19.41 |
+| …762 | cusum (h=5) | wheel_slip | 40.61 | 13.05 | có | không | 0.000 | đúng | 13.05 |
+
+**Phân tích:** **[VIẾT]**
+- Phương pháp nào báo sớm hơn và ở dạng lỗi nào (`wheel_slip`, `gyro_drift`, `lidar_jump`); dùng `delay`, `false_alarms_per_min`, `delay_censored`.
+- Điều dự đoán đúng hoặc sai, dựa trên dữ liệu.
+- Giới hạn: các lượt có lỗi mà phép thử chưa phát hiện (`delay_censored`).
+
+## So sánh hai nhánh
+
+**[VIẾT]** Một đoạn ngắn về ảnh hưởng của sai lệch thời gian giữa cảm biến tới quỹ đạo dự đoán, trích ít nhất một số từ mỗi nhánh và ghi điều kiện:
+- AV (lag của bộ đệm sắp xếp lại): chọn lag 0,05 s; `rmse_pos` tuning 0,548 m, tăng lên 0,630 m ở lag 0,40 s; `n_late = 0` ở mọi lag; `v·Δt` ở 11 m/s với Δt = 0,05 s là 0,55 m. Điều kiện: FusionNight, 4 seed, lag là thời gian chờ chứ không phải offset cố định của một cảm biến.
+- Robot (offset LiDAR): `nearest` ATE 0,028 m ở offset 0 và 0,107 m ở offset 0,20 s; `compensated` giữ khoảng 0,029 m. `v·Δt` ở 0,5 m/s với Δt = 0,10 s là 0,05 m. Điều kiện: phòng 10 × 10 m, tốc độ khoảng 0,5 m/s, offset là hằng số.
+- Điểm khác nhau cần nêu: đơn vị và thang tốc độ khác nhau (11 m/s so với 0,5 m/s), một bên chống thứ tự đến sai, một bên bù offset cố định.
+
+## Giới hạn và tái lập (Robot)
+
+**[VIẾT]** Các giới hạn kèm điều kiện áp dụng kết luận (ví dụ: simulator numpy 2D, 4 seed, offset hằng số, nhiễu Gaussian, người đi bộ theo bốn kiểu cố định).
+
+**Chạy lại:**
+
+```
+cd src/robot
+python run_all.py all --mssv 2A202603857
+python verify.py --mssv 2A202603857 --rerun
+```
+
+Kết quả verifier: **56/56 mục PASS**.
