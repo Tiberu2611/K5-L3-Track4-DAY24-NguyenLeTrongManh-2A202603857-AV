@@ -154,8 +154,6 @@ Kết quả verifier: **60/60 mục PASS**. Bonus nhánh AV (`ci_fuse`, `oosm_re
 
 # Nhánh phụ: Robot
 
-> Bản nháp đã điền số từ `src/robot/results.json` và `src/robot/results/*.csv`. Mục **[VIẾT]** là phần phân tích bạn tự viết bằng lời của mình. Xoá dòng này khi nộp.
-
 ## Thông tin chung
 
 - Họ tên: Nguyễn Lê Trọng Mạnh · MSSV: 2A202603857 · Python 3.15.2, NumPy 2.5.5
@@ -225,12 +223,11 @@ Cấu hình chọn trên tuning: `compensated`, `use_gyro = False`.
 
 **Phép tính minh hoạ** (giả định của README, không phải số đo từ dữ liệu): v = 0,5 m/s, ω = 0,4 rad/s, r = 3 m. Với Δt = 0,10 s: `v·Δt = 0,05 m`; `ω·Δt·r = 0,12 m`. Số đo beacon có σ_range = 0,05 m và σ_bearing = 0,02 rad, nên `ω·Δt = 0,04 rad` = 2σ_bearing.
 
-**Đối chiếu dự đoán:** **[VIẾT]**
-- `nearest` và `interpolated` gần như trùng nhau (ATE 0,060 và 0,061 m ở offset 0,10 s) vì odometry ghi mỗi 0,02 s; offset là hằng số nên nội suy không loại bỏ được.
-- `compensated` phẳng theo offset (ATE khoảng 0,029 m ở mọi offset), trong khi `nearest` tăng từ 0,028 lên 0,107 m ở offset 0,20 s.
-- `nees_in_band` của `nearest` sụp từ 0,79 xuống 0,015 ở offset 0,20 s.
-- Bật `use_gyro` làm NIS tệ hơn (nearest ở offset 0,20 s: 13,9 so với 2,7); giải thích.
-- Giải thích độ nhạy khi quay bằng σ_bearing nhỏ hơn σ_range.
+**Đối chiếu dự đoán (tuning 4 seed, phòng 10 × 10 m, 60 s, v ≈ 0,5 m/s):**
+- **`nearest` và `interpolated` gần như trùng nhau (đúng với dự đoán):** Ở `use_gyro = False`, hai chế độ cho `ATE` gần hệt nhau ở mọi mốc (`0,060 m` so với `0,061 m` tại offset `0,10 s`; cùng `0,107 m` tại `0,20 s`). Nguyên nhân là odometry lấy mẫu `50 Hz` (`dt = 0,02 s`, sai số lượng tử hoá mẫu gần nhất tối đa chỉ `0,01 s`), trong khi offset LiDAR `0,05–0,20 s` là độ lệch hệ thống hằng số nên nội suy tuyến tính không thể triệt tiêu được.
+- **`compensated` phẳng theo offset, `nearest` sụp độ nhất quán (đúng với dự đoán):** Nhờ `estimate_time_offset` ước lượng sát offset thật (`0,000 / 0,045 / 0,095 / 0,145 / 0,195 s` cho mốc `0–0,20 s`), chế độ `compensated` (`use_gyro = False`) giữ `ATE` phẳng quanh `0,028–0,029 m` trên tuning (`0,026 m` trên eval), `nis_mean ≈ 2,11` (`2,07` trên eval) và `nees_in_band ≈ 0,79` (`0,82` trên eval). Ngược lại, `nearest` có `ATE` tăng gần `4×` (`0,028 → 0,107 m`) và `nees_in_band` sụp từ `0,789` xuống còn `0,015` ở offset `0,20 s`.
+- **Trái với dự đoán về `use_gyro = True`:** Bật gyro làm `ATE` và `NIS` đều kém hơn rõ rệt (ở offset `0,20 s`, `nearest` có `nis_mean = 13,873` so với `2,735`; ngay cả `compensated` ở offset `0 s` cũng có `nis_mean = 4,084`, `ATE = 0,036 m` so với `2,113`, `0,028 m`). Có hai nguyên nhân: (1) tích phân gyro `100 Hz` cho phương sai góc rất nhỏ nên EKF quá tự tin vào hướng dự báo, khiến sai lệch hướng nhỏ tạo `NIS` rất lớn; và (2) tập tuning có 1 seed lỗi `gyro_drift` (trôi tới `0,03 rad/s` sau giây 25) làm lệch hướng khi bật gyro, trong khi `use_gyro = False` tránh hoàn toàn lỗi này nên được chọn trên tuning.
+- **Độ nhạy cao hơn khi quay:** Với giả định minh hoạ `v = 0,5 m/s`, `ω = 0,4 rad/s`, `r = 3 m`, `Δt = 0,10 s`, sai lệch tịnh tiến `v·Δt = 0,05 m` chỉ bằng `1 σ_range` (`0,05 m`), còn sai lệch góc quay `ω·Δt = 0,04 rad` bằng `2 σ_bearing` (`0,02 rad`, tương ứng cung `ω·Δt·r = 0,12 m`, gấp `2,4×` phần tịnh tiến). Vì $\sigma_{\text{bearing}}$ nhỏ hơn $\sigma_{\text{range}}$ theo thang đo không gian ở tầm `r = 3 m`, các đoạn robot rẽ nhạy với sai lệch thời gian hơn nhiều so với đoạn đi thẳng.
 
 ## B · Quỹ đạo và quyết định
 
@@ -296,11 +293,12 @@ Cấu hình chọn trên tuning: `sigma_a = 2` m/s².
 | cv_right | 296 | 0.983 | 0.9987 |
 | cv_wrong | 1157 | 0.977 | 0.9987 |
 
-**Phân tích:** **[VIẾT]**
-- So CV với CTRV và đứng yên, đối chiếu bài đọc `docs/READING.md` về người đi bộ.
-- Độ phủ thực tế thấp hơn 99,87 %, nhất là nhóm `cv_wrong`; giải thích cơ chế.
-- Rủi ro của từng luật: đổi dừng thừa lấy ít lần can thiệp hơn; so C = 0,1 m với C = 1,2 m.
-- Ghi rõ split, metric, đơn vị và mẫu thiếu track.
+**Phân tích (tuning và eval, `sigma_a = 2 m/s²`, horizon `1, 2, 3 s`, `ADE`/`FDE` đơn vị `m`, `miss` khi `FDE > 0,5 m`):**
+- **So sánh `cv`, `ctrv` và `static` (đối chiếu `docs/READING.md`):**
+  - Tổng hợp trên tuning (`n = 1425`), `ctrv` đạt `ADE`/`FDE`/`miss` thấp nhất ở cả ba horizon (`FDE@3s = 2,038 m` so với `2,888 m` của `cv` và `2,880 m` của `static`), khác nhẹ với dự đoán rằng `cv` tốt nhất tổng thể. Nguyên nhân hiện rõ trên bảng **eval theo kiểu người**: với nhóm quay đều `ctrv` (`n = 444`), `ctrv` vượt trội hoàn toàn (`FDE@3s = 0,844 m / miss 0,72` so với `3,771 m / miss 1,00` của `cv`), kéo mạnh trung bình toàn cục xuống.
+  - Ngược lại, trên nhóm đi thẳng đều `cv` (`n = 296`) và đi–dừng `walk_stop` (`n = 318`), `cv` tốt hơn `ctrv` ở mọi mốc (`eval FDE@3s`: `2,052 m` so với `2,391 m` trên `cv`; `2,149 m` so với `2,665 m` trên `walk_stop`) do nhiễu $\hat{\omega}$ từ `estimate_turn_rate` làm `ctrv` uốn cong sai. Điều này phù hợp với nhận định của Schöller và cộng sự trong `docs/READING.md`: mô hình `cv` đơn giản là baseline rất mạnh với người đi bộ chủ yếu đi thẳng, nhưng suy giảm nhanh khi có chuyển động quay đều hoặc đổi hướng đột ngột (`random_walk`, `FDE@3s = 3,352 m`). Mô hình `static` kém nhất với người đang di chuyển (`3,639 m` trên `cv`, `2,951 m` trên `ctrv`) và chỉ cạnh tranh ở mốc dài `3 s` trên `random_walk` (`2,809 m`) và `walk_stop` (`2,184 m`).
+- **Độ phủ một phía `3σ` trên eval (`99,87%` lý thuyết):** Cả hai nhóm đều thấp hơn mức Gauss `0,9987`: `cv_right` đạt `0,983` (`n = 296`) và `cv_wrong` đạt `0,977` (`n = 1157`). Ngay cả `cv_right` vẫn hụt nhẹ do người đi đều vẫn rẽ tránh/phản xạ gần tường, cộng sai số tuyến tính hoá hiệp phương sai tracker; `cv_wrong` thấp hơn vì ba kiểu chuyển động còn lại vi phạm trực tiếp giả định vận tốc không đổi của CV, khiến bất định `3σ` đánh giá thấp sai số thực tế.
+- **Đánh đổi rủi ro giữa `worst_case` và `predictive` ở `C = 0,1 m` và `C = 1,2 m` (mẫu số `n = 1792` mỗi split; thiếu track `367` trên tuning và `339` trên eval):** Khi thiếu track, hệ thống dừng bảo thủ (`missed_stops = 0` trên nhóm thiếu track, đồng thời đóng góp vào `extra_stops`). Ở `C = 0,1 m` (`S_p ≈ 1,59 m`), `predictive` giảm `dừng thừa` so với `worst_case` (tuning: `430` so với `459`; eval: `409` so với `447`) nhưng làm tăng `dừng sót` (tuning: `6` so với `3` trên `30` tình huống nguy hiểm; eval: `12` so với `11` trên `23` nguy hiểm). Khi tăng `C` lên `1,2 m` (`S_p ≈ 2,69 m` theo vùng quét ngang ISO 13855 §9.3), `dừng sót` giảm mạnh (tuning: xuống `1` cho cả hai luật; eval: `5` và `4`), đổi lại `dừng thừa` tăng thêm `~140–170` lần (eval: `551` và `616`). Như vậy, đổi `dừng thừa` để ít can thiệp hơn luôn đi kèm rủi ro bỏ sót cao hơn khi người đột ngột đổi hướng tiến về robot.
 
 ## C · Chẩn đoán
 
@@ -337,21 +335,27 @@ Chẩn đoán được ghi trong commit `2952a3f` (lúc chạy `all` 14:24), r�
 | …197 | cusum (h=5) | gyro_drift | 48.71 | 19.41 | có | không | 0.000 | đúng | 19.41 |
 | …762 | cusum (h=5) | wheel_slip | 40.61 | 13.05 | có | không | 0.000 | đúng | 13.05 |
 
-**Phân tích:** **[VIẾT]**
-- Phương pháp nào báo sớm hơn và ở dạng lỗi nào (`wheel_slip`, `gyro_drift`, `lidar_jump`); dùng `delay`, `false_alarms_per_min`, `delay_censored`.
-- Điều dự đoán đúng hoặc sai, dựa trên dữ liệu.
-- Giới hạn: các lượt có lỗi mà phép thử chưa phát hiện (`delay_censored`).
+**Phân tích (tuning và eval, 4 seed mỗi split, `delay` đơn vị `s`, `false_alarms_per_min` đơn vị `lần/phút`, `loss = delay + 30·sai + 10·báo giả`):**
+- **So sánh `cusum` và `window` (NIS cửa sổ 20 mẫu) trên tuning ở cùng ngưỡng `h`:** Đúng với dự đoán, `cusum` báo sớm hơn và phát hiện đầy đủ hơn `window` ở cả hai ngưỡng `h = 4` và `h = 5`. Tại `h = 5` (cấu hình được chọn), `cusum` phát hiện `3/3` lượt có lỗi (`delay_censored = 0`), đúng `4/4`, `false_alarms_per_min = 0,000`, `delay` trung bình `5,29 s` và `loss = 5,29`; trong khi `window` (`h = 5`) chỉ phát hiện `2/3` (`delay_censored = 1` do bỏ sót `wheel_slip`), `delay` trung bình `12,36 s` và `loss = 19,86`.
+- **Theo từng dạng lỗi (khớp dự đoán trên cả tuning và eval ở `cusum, h = 5`):**
+  - *`lidar_jump` (`+150 ms`)*: lộ tức thì qua xung trên `time_residual`, nên `delay` nhỏ nhất (`0,16 s` trên tuning `…627`; `0,22 s` trên eval `…488`).
+  - *`wheel_slip`*: `cusum` tích luỹ độ lệch bền vững trên `wheel_residual` và phát hiện sau `7,50 s` (tuning `…774`) và `13,05 s` (eval `…762`), trong khi `window` bỏ sót trên tuning vì cập nhật beacon hấp thụ bớt sai số trượt bánh làm NIS 2 dof tăng không đủ ngưỡng `h`.
+  - *`gyro_drift` (dốc tuyến tính `0 → 0,03 rad/s` trong `20 s`)*: có `delay` dài nhất (`13,50 s` trên tuning `…930`; `7,53 s` và `19,41 s` trên hai seed eval `…133`, `…197`) vì biên độ trôi tăng chậm từ `0` nên cần thời gian tích luỹ vượt `h = 5`.
+- **Đánh đổi ngưỡng `h` và giới hạn `delay_censored`:** Trên tuning, hạ `h = 4` giảm `delay` trung bình của `cusum` (`3,54 s` so với `5,29 s`) nhưng làm phát sinh báo giả (`0,600 lần/phút`, độ đúng giảm còn `3/4`, `loss` tăng lên `13,54`), đúng như dự đoán. Giới hạn rõ nhất của phép thử ngưỡng cố định là tình trạng `delay_censored` (lượt có lỗi nhưng không vượt ngưỡng trong suốt `60 s`, như `window` gặp `1/3` lượt lỗi trên tuning ở cả `h = 4` và `h = 5`): nếu cường độ lỗi yếu hơn mức nền hoặc xảy ra gần cuối phiên chạy, bộ phát hiện có thể không kịp báo động. Trên eval, `cusum (h = 5)` đạt `4/4` đúng, `0` bị censor và `0,000` báo giả/phút.
 
 ## So sánh hai nhánh
 
-**[VIẾT]** Một đoạn ngắn về ảnh hưởng của sai lệch thời gian giữa cảm biến tới quỹ đạo dự đoán, trích ít nhất một số từ mỗi nhánh và ghi điều kiện:
-- AV (lag của bộ đệm sắp xếp lại): chọn lag 0,05 s; `rmse_pos` tuning 0,548 m, tăng lên 0,630 m ở lag 0,40 s; `n_late = 0` ở mọi lag; `v·Δt` ở 11 m/s với Δt = 0,05 s là 0,55 m. Điều kiện: FusionNight, 4 seed, lag là thời gian chờ chứ không phải offset cố định của một cảm biến.
-- Robot (offset LiDAR): `nearest` ATE 0,028 m ở offset 0 và 0,107 m ở offset 0,20 s; `compensated` giữ khoảng 0,029 m. `v·Δt` ở 0,5 m/s với Δt = 0,10 s là 0,05 m. Điều kiện: phòng 10 × 10 m, tốc độ khoảng 0,5 m/s, offset là hằng số.
-- Điểm khác nhau cần nêu: đơn vị và thang tốc độ khác nhau (11 m/s so với 0,5 m/s), một bên chống thứ tự đến sai, một bên bù offset cố định.
+Sai lệch thời gian giữa các cảm biến đều trực tiếp làm xấu ước lượng trạng thái đầu vào cho bài toán dự đoán quỹ đạo, nhưng biểu hiện và cơ chế xử lý ở hai nhánh khác nhau rõ rệt theo thang tốc độ và bản chất độ trễ:
+- **Nhánh AV** (kịch bản cao tốc FusionNight, 4 seed tuning, ego ≈ `11 m/s`, `lag` là thời gian chờ của bộ đệm sắp xếp lại nhiều cảm biến): chọn `lag = 0,05 s` cho `rmse_pos = 0,548 m` (`n_late = 0` ở mọi lag); khi kéo dài `lag` lên `0,40 s`, `rmse_pos` tăng lên `0,630 m` (ở `11 m/s`, `v·Δt = 0,55 m` tại `Δt = 0,05 s` và lên tới `4,40 m` tại `Δt = 0,40 s`), làm tăng sai số trạng thái nền cho quỹ đạo dự đoán 6 s (và ở TN C, việc tăng bộ đệm chung lên `lag + tau ≈ 0,44–0,50 s` khi bù trễ cảm biến cũng tạo đúng hiệu ứng tăng `rmse_pos` này).
+- **Nhánh Robot** (phòng `10 × 10 m`, 4 seed tuning, `v ≈ 0,5 m/s`, offset LiDAR là độ lệch hằng số cố định `0–0,20 s`): khi không bù (`nearest`), `ATE` tăng từ `0,028 m` (offset `0 s`) lên `0,107 m` (offset `0,20 s`) và `nees_in_band` sụp xuống `0,015`, còn khi bù (`compensated`), `ATE` giữ ổn định quanh `0,029 m` (`0,026 m` trên eval); ở `0,5 m/s` với `Δt = 0,10 s`, sai lệch tịnh tiến chỉ `v·Δt = 0,05 m` nhưng sai lệch quay `ω·Δt·r = 0,12 m` làm lệch hệ quy chiếu khi chiếu detection người sang hệ thế giới.
+- **Khác biệt chính:** Thang tốc độ chênh hơn `20×` (`11 m/s` so với `0,5 m/s`), một bên dùng bộ đệm `lag` để chống thứ tự đến sai giữa các cảm biến (đánh đổi độ tươi ngoại suy), còn một bên ước lượng và trừ một offset thời gian cố định của LiDAR để đồng bộ hệ toạ độ.
 
 ## Giới hạn và tái lập (Robot)
 
-**[VIẾT]** Các giới hạn kèm điều kiện áp dụng kết luận (ví dụ: simulator numpy 2D, 4 seed, offset hằng số, nhiễu Gaussian, người đi bộ theo bốn kiểu cố định).
+**Giới hạn (kèm điều kiện áp dụng kết luận):**
+1. **Mô phỏng 2D NumPy và mô hình nhiễu Gaussian:** World chỉ mô phỏng robot vi sai 2D trong phòng `10 × 10 m` với `6` beacon biết trước, nhiễu đo beacon/gyro/odometry là Gaussian độc lập (không có đa đường, trượt bánh phi tuyến theo mặt sàn hay outlier ngoại lai); các ngưỡng `NIS`, `NEES` và `CUSUM (h = 5)` chỉ áp dụng trực tiếp cho mô hình nhiễu này.
+2. **Offset LiDAR giả định hằng số và cỡ mẫu nhỏ (4 seed tuning, 4 seed eval):** `estimate_time_offset` giả định offset không đổi trên `18 s` đầu (trước khi xảy ra `lidar_jump`) và có đủ đoạn quay để quan sát được; với chỉ `4` seed mỗi split, các chỉ số như `delay` hay `missed_stops` có phương sai mẫu lớn.
+3. **Bốn kiểu người đi bộ cố định và luật dừng rút gọn:** Người đi bộ chạy theo 4 kịch bản lập trình sẵn (`cv`, `ctrv`, `walk_stop`, `random_walk`), không có tương tác xã hội hay tránh robot; hai luật dừng `worst_case` và `predictive` là bản rút gọn phục vụ dạy học, không thay thế đánh giá chứng nhận an toàn ISO 13855 ngoài thực tế.
 
 **Chạy lại:**
 
